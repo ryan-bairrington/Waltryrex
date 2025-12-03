@@ -9,6 +9,7 @@ All operations return new DataFrameOps instances for chaining.
 import pandas as pd
 from typing import List, Optional, Dict, Any
 from pathlib import Path
+import re
 
 
 class DataFrameOps:
@@ -32,11 +33,63 @@ class DataFrameOps:
             New DataFrameOps instance with filtered data
         """
         try:
-            # Simple eval-based filtering
-            filtered = self.df.query(condition)
+            # Parse the condition string
+            # Format: `column` operator value
+            # Remove backticks and parse
+            condition = condition.replace("`", "")
+            
+            # Match pattern: column operator value
+            pattern = r'([\w]+)\s*(>|<|==|!=|>=|<=)\s*(.+)'
+            match = re.match(pattern, condition.strip())
+            
+            if not match:
+                raise ValueError(f"Invalid filter format: {condition}")
+            
+            col, op, val = match.groups()
+            col = col.strip()
+            op = op.strip()
+            val = val.strip()
+            
+            # Remove quotes from string values
+            if val.startswith('"') and val.endswith('"'):
+                val = val[1:-1]
+            elif val.startswith("'") and val.endswith("'"):
+                val = val[1:-1]
+            
+            # Try to convert to number
+            try:
+                val = float(val)
+            except ValueError:
+                pass  # Keep as string
+            
+            # Get the column
+            if col not in self.df.columns:
+                raise ValueError(f"Column '{col}' not found")
+            
+            column_data = self.df[col]
+            
+            # Apply the operator
+            if op == '>':
+                mask = column_data > val
+            elif op == '<':
+                mask = column_data < val
+            elif op == '==':
+                mask = column_data == val
+            elif op == '!=':
+                mask = column_data != val
+            elif op == '>=':
+                mask = column_data >= val
+            elif op == '<=':
+                mask = column_data <= val
+            else:
+                raise ValueError(f"Unknown operator: {op}")
+            
+            # Apply the mask
+            filtered = self.df[mask].copy()
             return DataFrameOps(filtered)
+        
         except Exception as e:
-            raise ValueError(f"Filter failed: {e}")
+            raise ValueError(f"Filter failed: {str(e)}")
 
     def aggregate(self, group_by: Optional[List[str]] = None, **aggs) -> "DataFrameOps":
         """Aggregate data with GROUP BY and aggregation functions.
